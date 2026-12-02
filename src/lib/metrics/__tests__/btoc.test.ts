@@ -17,7 +17,7 @@ const bookings = [
   bk("b5", "2026-11-12", "REGULAR_BOOKING", 40, { is_canceled: true }),
   bk("b6", "2026-11-12", "REGULAR_BOOKING", 40), // aucun joueur : non rattachée
 ];
-const participants = [own("b0", "A"), own("b1", "B"), own("b2", "C"), own("b3", "B"), par("b4", "D"), par("b4", "A"), own("b5", "E")];
+const participants = [own("b0", "A"), own("b1", "B"), own("b2", "C"), own("b3", "B"), par("b4", "D"), par("b4", "A"), own("b5", "E"), { booking_id: "b6", joueur: "G1", proprietaire: false, type: "GUEST" }];
 
 describe("computeBtoc", () => {
   const m = computeBtoc(bookings, participants, { debut: "2026-11-01", fin: "2026-11-29", sport: null }, "2026-11-29") as Record<string, { status: string; value: number; display: string }>;
@@ -34,7 +34,7 @@ describe("computeBtoc", () => {
   it("calcule achats, panier et couverture", () => {
     expect(m["c-commandes"]).toMatchObject({ value: 3 }); // B (b3), D et A (b4 partagé)
     expect(m["c-panier"].value).toBeCloseTo((40 + 15 + 15) / 3);
-    // 230 € de réservations payantes, dont 40 € (b6) sans joueur.
+    // 230 € de réservations payantes, dont 40 € (b6) avec seulement un invité, non identifiable.
     expect(m["c-couverture"].value).toBeCloseTo((190 / 230) * 100);
   });
 });

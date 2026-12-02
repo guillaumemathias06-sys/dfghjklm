@@ -8,6 +8,7 @@
  * - Client nouveau : premier achat connu dans la période. L'historique Playtomic ne remonte qu'à 3 mois : les clients vus
  *   pendant les 30 premiers jours d'historique sont considérés comme des clients déjà existants.
  * - BtoB : Playtomic ne distingue pas les entreprises ; toutes les réservations sont traitées comme BtoC.
+ * - Invités (GUEST) ajoutés à l'accueil : identifiant non stable d'une réservation à l'autre, exclus des fiches clients.
  */
 import { canonicalSport, LOCATION_TYPES, type BookingRow, type Metric, type Sport } from "./terrains";
 
@@ -92,10 +93,15 @@ export function computeBtoc(bookings: BookingBtoc[], participants: ParticipantRo
     caTotal += prix;
     const ps = parBooking.get(b.booking_id) ?? [];
     const owner = ps.find((p) => p.proprietaire);
-    const acheteurs = owner ? [owner] : ps;
+    // Les invités ajoutés à l'accueil (GUEST) n'ont pas d'identifiant stable : ils ne sont pas des clients identifiables.
+    const parts = owner ? [owner] : ps;
+    const acheteurs = parts.filter((p) => p.type !== "GUEST");
     if (!acheteurs.length) continue;
-    caRattache += prix;
-    for (const a of acheteurs) achats.push({ joueur: a.joueur, date, montant: prix / acheteurs.length, produit: produit(b.booking_type), canal: canal(b.origin) });
+    for (const a of acheteurs) {
+      const part = prix / parts.length;
+      caRattache += part;
+      achats.push({ joueur: a.joueur, date, montant: part, produit: produit(b.booking_type), canal: canal(b.origin) });
+    }
   }
   if (!histDebut || !achats.length) {
     for (const k of ids) out[k] = NA("Aucun achat rattaché à un joueur sur ce périmètre.");
@@ -103,7 +109,7 @@ export function computeBtoc(bookings: BookingBtoc[], participants: ParticipantRo
   }
   const rodage = addDays(histDebut, 30);
   const histLine = `Historique Playtomic disponible depuis le ${dfr(histDebut)} ; les clients vus avant le ${dfr(rodage)} sont considérés comme déjà clients.`;
-  const hypo = "Playtomic ne distingue pas les entreprises : toutes les réservations sont comptées en BtoC.";
+  const hypo = "Playtomic ne distingue pas les entreprises : toutes les réservations sont comptées en BtoC. Seuls les joueurs avec un compte Playtomic sont des clients identifiables (les invités ajoutés à l'accueil sont exclus).";
 
   const parClient = new Map<string, Achat[]>();
   for (const a of [...achats].sort((x, y) => x.date.localeCompare(y.date))) (parClient.get(a.joueur) ?? parClient.set(a.joueur, []).get(a.joueur)!).push(a);
@@ -184,7 +190,7 @@ export function computeBtoc(bookings: BookingBtoc[], participants: ParticipantRo
 
   // Part des ventes rattachables à un client.
   out["c-couverture"] = caTotal > 0
-    ? { status: "ok", value: (caRattache / caTotal) * 100, unit: "%", display: pct(caRattache, caTotal), lines: [`${eur(caRattache)} rattachés à un joueur ÷ ${eur(caTotal)} de réservations payantes (tout l'historique, périmètre sport).`, "Non rattachées : réservations créées à l'accueil sans joueur renseigné."] }
+    ? { status: "ok", value: (caRattache / caTotal) * 100, unit: "%", display: pct(caRattache, caTotal), lines: [`${eur(caRattache)} rattachés à un joueur ÷ ${eur(caTotal)} de réservations payantes (tout l'historique, périmètre sport).`, "Non rattachées : réservations sans joueur renseigné, et parts des invités ajoutés à l'accueil (sans compte Playtomic, donc non identifiables d'une visite à l'autre)."] }
     : NA("Aucune réservation payante.");
 
   // Passerelles : un nouveau client qui achète un autre produit dans les 30 jours.
