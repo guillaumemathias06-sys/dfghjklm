@@ -36,7 +36,7 @@ export interface BookingRow {
 }
 
 export type Metric =
-  | { status: "ok" | "estimate"; value: number; unit: string; display: string; lines: string[]; periode?: string }
+  | { status: "ok" | "estimate"; value: number; unit: string; display: string; lines: string[]; periode?: string; meta?: Record<string, string | number | null> }
   | { status: "na"; reason: string };
 
 /**

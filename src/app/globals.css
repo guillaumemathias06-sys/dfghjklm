@@ -155,3 +155,7 @@ footer{max-width:1180px;margin:0 auto;padding-block:0 32px;padding-left:max(16px
 .lines li{margin-bottom:3px}
 .hours{display:grid;grid-template-columns:minmax(90px,120px) repeat(2,minmax(0,140px)) auto;gap:8px 10px;align-items:center}
 @media (max-width:720px){.hours{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.hours .day{grid-column:1/-1;font-weight:600}}
+.alerte{border:1px solid var(--danger);border-left-width:5px;border-radius:var(--radius);background:var(--surface);padding:12px 14px;margin:14px 0}
+.alerte h2{margin:0 0 6px;font-size:16px;color:var(--danger)}
+.alerte ul{margin:0 0 6px;padding-left:18px}
+.alerte li{margin-bottom:3px}

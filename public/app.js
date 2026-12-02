@@ -275,9 +275,21 @@ function bindScope(onChange) {
 
 /* ===== Vues ===== */
 let synthSeg = "";
+/* Alertes de trésorerie : comptes dont le solde prévu passe sous zéro dans les 13 semaines. */
+function alertesHtml() {
+  const a = M.res && Array.isArray(M.res.alertes) ? M.res.alertes : [];
+  if (!a.length) return "";
+  const eur = function (v) { return Number(v).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }); };
+  const d = function (iso) { return iso.slice(8, 10) + "/" + iso.slice(5, 7); };
+  return '<section class="alerte" role="alert" aria-labelledby="h-alerte"><h2 id="h-alerte">Alerte trésorerie</h2><ul>' +
+    a.map(function (x) {
+      return "<li><strong>" + esc(x.structure) + "</strong> : solde prévu sous zéro à partir du " + esc(d(x.premierNegatif)) + ", plus bas " + esc(eur(x.plusBas)) + " le " + esc(d(x.datePlusBas)) + ".</li>";
+    }).join("") + '</ul><p class="small">Prévision recalculée à chaque synchronisation bancaire. <a href="#fiche-point-bas">Voir le détail</a></p></section>';
+}
 function viewSynthese(m) {
   let h = "<h1>Synthèse de direction</h1>" +
     '<p class="lede">Douze cartes pour piloter l’activité. Les cartes Terrains sont calculées depuis Playtomic ; la tendance compare à la période précédente de même durée. Les autres valeurs, et tous les objectifs, restent indisponibles tant que leur source n’est pas reliée.</p>';
+  h += alertesHtml();
   h += '<div class="filters" role="group" aria-label="Périmètre des cartes"><div class="field"><span class="lbl" id="seg-lbl">Cartes disposant de fiches du périmètre</span><div class="seg-switch" role="radiogroup" aria-labelledby="seg-lbl">' +
     [["", "Tous"], ["BtoC", "BtoC"], ["BtoB", "BtoB"], ["Commun", "Commun"]].map(function (o) {
       return '<label><input type="radio" name="synth-seg" value="' + o[0] + '"' + (synthSeg === o[0] ? " checked" : "") + "><span>" + o[1] + "</span></label>";

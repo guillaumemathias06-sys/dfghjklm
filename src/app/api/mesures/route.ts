@@ -3,7 +3,7 @@ import { json, unauthorized, bad, fail } from "@/lib/data/http";
 import { loadReglages, loadBookings, lastSync, loadFermetures } from "@/lib/data/load";
 import { computeEquipe, type PaieRow } from "@/lib/metrics/equipe";
 import { computeBanque, type CompteRow, type OperationRow } from "@/lib/metrics/banque";
-import { computeTresorerie } from "@/lib/metrics/tresorerie";
+import { computeTresorerie, alertesTresorerie } from "@/lib/metrics/tresorerie";
 import { selectAll } from "@/lib/supabase/selectAll";
 import { computeTerrains, todayParis, resolvePeriode, previousPeriode, trend, PERIODES, type PeriodeId, type Sport, type Creneau } from "@/lib/metrics/terrains";
 
@@ -42,10 +42,11 @@ export async function GET(req: Request) {
   const banque = computeBanque((comptes.data ?? []) as CompteRow[], ops.data, { ...p, structure });
   Object.assign(equipe.mesures, banque);
   Object.assign(equipe.mesures, computeTresorerie((comptes.data ?? []) as CompteRow[], ops.data, todayParis(), structure));
+  const alertes = alertesTresorerie((comptes.data ?? []) as CompteRow[], ops.data, todayParis());
   const sources = { paie: (paie.data ?? []).length > 0, banque: (comptes.data ?? []).length > 0 };
   const lastOk = syncs.find((s) => s.status === "completed" || s.status === "partial");
   if (!lastOk)
-    return json({ connecte: false, raison: "Aucune synchronisation Playtomic réussie pour l'instant.", periode: { id: periodeId, libelle: PERIODES[periodeId], ...p }, mesures: equipe.mesures, tendances: equipe.tendances, sources });
+    return json({ connecte: false, raison: "Aucune synchronisation Playtomic réussie pour l'instant.", periode: { id: periodeId, libelle: PERIODES[periodeId], ...p }, mesures: equipe.mesures, tendances: equipe.tendances, sources, alertes });
 
   const prev = previousPeriode(periodeId, p);
   const scope = { sport: sportLbl ? SPORTS[sportLbl] : null, creneau: creneauLbl ? CRENEAUX[creneauLbl] : null };
@@ -62,5 +63,6 @@ export async function GET(req: Request) {
     mesures: cur,
     tendances,
     sources,
+    alertes,
   });
 }

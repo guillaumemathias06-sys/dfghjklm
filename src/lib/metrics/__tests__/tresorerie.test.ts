@@ -54,3 +54,17 @@ describe("opération isolée dans un flux récurrent", () => {
     expect(r["treize-semaines"].lines.some((l) => /\+17\s000/u.test(l))).toBe(true);
   });
 });
+
+describe("alertesTresorerie", () => {
+  it("signale la structure qui passe sous zéro, avec la première date et le plus bas", async () => {
+    const { alertesTresorerie } = await import("../tresorerie");
+    const cs = [{ id: 1, structure: "Société", solde: 500, actif: true }, { id: 2, structure: "Association", solde: 50000, actif: true }];
+    const o: OperationTreso[] = [];
+    for (const m of ["06", "07", "08", "09", "10", "11"]) {
+      o.push({ compte_id: 1, date_op: `2026-${m}-05`, montant: -1000, a_venir: false, libelle: "URSSAF" });
+      o.push({ compte_id: 2, date_op: `2026-${m}-05`, montant: -1000, a_venir: false, libelle: "URSSAF" });
+    }
+    const a = alertesTresorerie(cs, o, "2026-12-02");
+    expect(a).toEqual([{ structure: "Société", premierNegatif: "2026-12-05", plusBas: -2500, datePlusBas: "2027-02-05" }]);
+  });
+});

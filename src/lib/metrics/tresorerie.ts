@@ -148,6 +148,7 @@ export function computeTresorerie(comptes: CompteTreso[], ops: OperationTreso[],
   const ouverture = actifs.reduce((s, c) => s + Number(c.solde), 0);
   let solde = ouverture;
   let bas = { solde: ouverture, date: today };
+  let premierNegatif: string | null = ouverture < 0 ? today : null;
   const semaines: { debut: string; entrees: number; sorties: number; solde: number }[] = [];
   for (let i = 0; i < HORIZON_JOURS; i++) {
     const date = addDays(today, i);
@@ -172,6 +173,7 @@ export function computeTresorerie(comptes: CompteTreso[], ops: OperationTreso[],
     }
     solde += entrees + sorties;
     if (solde < bas.solde) bas = { solde, date };
+    if (solde < 0 && !premierNegatif) premierNegatif = date;
     const w = Math.floor(i / 7);
     if (!semaines[w]) semaines[w] = { debut: date, entrees: 0, sorties: 0, solde };
     semaines[w].entrees += entrees;
@@ -189,7 +191,7 @@ export function computeTresorerie(comptes: CompteTreso[], ops: OperationTreso[],
           .map((o) => `${signed(Number(o.montant))} le ${dfr(o.date_op)} (${(o.libelle ?? "").slice(0, 28).trim()})`)
           .join(" ; ")}.`]
       : []),
-    "Saisonnalité, échéances fiscales annuelles et investissements non encore annoncés par la banque ne sont pas inclus : ajoutez-les en décision si besoin.",
+    "Saisonnalité, échéances fiscales annuelles et investissements non encore annoncés par la banque ne sont pas inclus.",
   ];
   const tableau = semaines.map((s) => `Semaine du ${dfr(s.debut)} : entrées ${eur.format(s.entrees)}, sorties ${eur.format(-s.sorties)}, solde ${eur.format(s.solde)}`);
   const fin = semaines[semaines.length - 1];
@@ -208,6 +210,7 @@ export function computeTresorerie(comptes: CompteTreso[], ops: OperationTreso[],
       unit: "€ / date",
       display: `${eur.format(bas.solde)} · ${dfr(bas.date)}`,
       periode: "13 prochaines semaines",
+      meta: { premierNegatif, plusBas: Math.round(bas.solde), datePlusBas: bas.date },
       lines: [
         bas.solde < 0
           ? `Le solde passerait sous zéro : plus bas prévu ${eur.format(bas.solde)} le ${dfr(bas.date)}.`
@@ -216,4 +219,23 @@ export function computeTresorerie(comptes: CompteTreso[], ops: OperationTreso[],
       ],
     },
   };
+}
+
+export interface AlerteTresorerie {
+  structure: string;
+  premierNegatif: string; // AAAA-MM-JJ
+  plusBas: number;
+  datePlusBas: string;
+}
+/** Comptes (par structure) dont le solde prévu passe sous zéro dans les 13 semaines. */
+export function alertesTresorerie(comptes: CompteTreso[], ops: OperationTreso[], today: string): AlerteTresorerie[] {
+  const structures = [...new Set(comptes.filter((c) => c.actif).map((c) => c.structure || ""))];
+  const out: AlerteTresorerie[] = [];
+  for (const s of structures) {
+    const m = computeTresorerie(comptes.filter((c) => (c.structure || "") === s), ops, today, "");
+    const bas = m["point-bas"];
+    if (bas.status === "na" || !bas.meta?.premierNegatif) continue;
+    out.push({ structure: s || "Compte sans structure", premierNegatif: String(bas.meta.premierNegatif), plusBas: Number(bas.meta.plusBas), datePlusBas: String(bas.meta.datePlusBas) });
+  }
+  return out.sort((a, b) => a.premierNegatif.localeCompare(b.premierNegatif));
 }
