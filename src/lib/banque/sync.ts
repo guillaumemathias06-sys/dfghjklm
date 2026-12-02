@@ -39,8 +39,10 @@ export async function syncBanque(triggeredBy: string): Promise<{ status: "comple
     const token = await getToken(db, false);
     const [accs, conns] = await Promise.all([powens.accounts(token), powens.connections(token)]);
     const connById = new Map(conns.map((c) => [c.id, c]));
-    const { data: existing } = await db.from("banque_comptes").select("id, synchro_le");
-    const known = new Map((existing ?? []).map((a) => [Number(a.id), a.synchro_le as string | null]));
+    // Un compte n'est « déjà chargé » que s'il a déjà des opérations en base : sinon on reprend tout l'historique.
+    // (Juste après une connexion, Powens peut ne pas avoir encore récupéré les opérations auprès de la banque.)
+    const { data: loaded } = await db.rpc("banque_comptes_charges");
+    const known = new Set(((loaded ?? []) as { compte_id: number }[]).map((r) => Number(r.compte_id)));
     const now = new Date().toISOString();
     for (const a of accs) {
       if (a.deleted) continue;
@@ -67,7 +69,7 @@ export async function syncBanque(triggeredBy: string): Promise<{ status: "comple
         continue;
       }
       if (a.disabled) continue;
-      const minDate = known.get(a.id) ? new Date(Date.now() - PAST_DAYS * 86_400_000).toISOString().slice(0, 10) : FIRST_MIN_DATE;
+      const minDate = known.has(a.id) ? new Date(Date.now() - PAST_DAYS * 86_400_000).toISOString().slice(0, 10) : FIRST_MIN_DATE;
       const txns = await powens.transactions(token, a.id, minDate);
       // Les opérations « à venir » sont remplacées à chaque passage (la banque les réémet une fois passées).
       await db.from("banque_operations").delete().eq("compte_id", a.id).eq("a_venir", true);
