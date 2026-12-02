@@ -33,8 +33,24 @@ describe("pics saisonniers", () => {
     const o: OperationTreso[] = [];
     for (const m of ["06", "07", "08", "09", "10", "11"]) o.push({ compte_id: 1, date_op: `2026-${m}-17`, montant: m === "09" ? 13000 : 1000, a_venir: false, libelle: "BORDEREAU CHQ" });
     const r = computeTresorerie(comptes, o, "2026-12-02", "") as Record<string, { value: number; lines: string[] }>;
-    // Profil du 17 = 1 000 € par mois (et non 3 000 €) : 3 occurrences (17/12, 17/01, 17/02).
-    expect(r["treize-semaines"].value).toBe(10000 + 3 * 1000);
-    expect(r["treize-semaines"].lines.some((l) => l.includes("pic de bordereau chq"))).toBe(true);
+    // Le dépôt isolé de 13 000 € n'est pas reconduit : profil du 17 = 5 000 € / 6 mois, 3 occurrences (17/12, 17/01, 17/02).
+    expect(r["treize-semaines"].value).toBeCloseTo(10000 + (3 * 5000) / 6);
+    expect(r["treize-semaines"].lines.some((l) => /13\s000/u.test(l))).toBe(true);
+  });
+});
+
+describe("opération isolée dans un flux récurrent", () => {
+  it("écarte une remise carte exceptionnelle mais garde des salaires mensuels élevés", () => {
+    const o: OperationTreso[] = [];
+    for (const m of ["06", "07", "08", "09", "10", "11"]) {
+      for (const d of ["05", "12", "26"]) o.push({ compte_id: 1, date_op: `2026-${m}-${d}`, montant: 300, a_venir: false, libelle: "REM CARTE" });
+      o.push({ compte_id: 1, date_op: `2026-${m}-01`, montant: -9000, a_venir: false, libelle: "INST EMIS" });
+      o.push({ compte_id: 1, date_op: `2026-${m}-15`, montant: -200, a_venir: false, libelle: "INST EMIS" });
+    }
+    o.push({ compte_id: 1, date_op: "2026-11-20", montant: 17000, a_venir: false, libelle: "REM CARTE" });
+    const r = computeTresorerie(comptes, o, "2026-12-02", "") as Record<string, { value: number; lines: string[] }>;
+    // Du 03/12 au 02/03 : 3 fois le 1er (−9 000), 3 fois le 15 (−200), 3×3 remises de 300 €.
+    expect(r["treize-semaines"].value).toBe(10000 - 27000 - 600 + 2700);
+    expect(r["treize-semaines"].lines.some((l) => /\+17\s000/u.test(l))).toBe(true);
   });
 });

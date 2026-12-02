@@ -90,12 +90,20 @@ export function computeTresorerie(comptes: CompteTreso[], ops: OperationTreso[],
   }
   const cle = (o: OperationTreso) => `${norm(o.libelle)}|${Number(o.montant) >= 0 ? "+" : "-"}`;
   const recurrent = (o: OperationTreso) => !!norm(o.libelle) && (moisParLibelle.get(cle(o))?.size ?? 0) >= 4;
-  const exceptionnel = (o: OperationTreso) => Math.abs(Number(o.montant)) >= SEUIL_EXCEPTIONNEL && !recurrent(o);
+  // Grosse opération isolée au sein d'un flux récurrent (ex. une remise carte de 17 000 € quand elles font 300 € d'habitude) :
+  // exclue si aucun autre mois ne contient une opération du même flux d'au moins la moitié de ce montant.
+  const isolee = (o: OperationTreso) => {
+    const v = Math.abs(Number(o.montant));
+    if (v < SEUIL_EXCEPTIONNEL) return false;
+    const autres = new Set(fenetre.filter((x) => x !== o && cle(x) === cle(o) && x.date_op.slice(0, 7) !== o.date_op.slice(0, 7) && Math.abs(Number(x.montant)) >= v / 2).map((x) => x.date_op.slice(0, 7)));
+    return autres.size < 2;
+  };
+  const exceptionnel = (o: OperationTreso) => Math.abs(Number(o.montant)) >= SEUIL_EXCEPTIONNEL && (!recurrent(o) || isolee(o));
 
   // Pics saisonniers d'un flux récurrent (ex. chèques de la rentrée, grosse remise carte) :
   // un mois dont le total dépasse 2,5 fois le mois médian de ce flux est ramené au mois médian.
   const totalMois = new Map<string, number>();
-  for (const o of fenetre) if (recurrent(o)) totalMois.set(`${cle(o)}|${o.date_op.slice(0, 7)}`, (totalMois.get(`${cle(o)}|${o.date_op.slice(0, 7)}`) ?? 0) + Number(o.montant));
+  for (const o of fenetre) if (recurrent(o) && !exceptionnel(o)) totalMois.set(`${cle(o)}|${o.date_op.slice(0, 7)}`, (totalMois.get(`${cle(o)}|${o.date_op.slice(0, 7)}`) ?? 0) + Number(o.montant));
   const medianeParCle = new Map<string, number>();
   for (const k of moisParLibelle.keys()) {
     const vals = [...totalMois.entries()].filter(([kk]) => kk.startsWith(`${k}|`)).map(([, v]) => Math.abs(v)).sort((x, y) => x - y);
