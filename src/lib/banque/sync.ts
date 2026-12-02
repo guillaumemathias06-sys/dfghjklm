@@ -2,6 +2,9 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decrypt, encrypt } from "./crypto";
 import * as powens from "./powens";
+import { computeTresorerie, type CompteTreso, type OperationTreso } from "@/lib/metrics/tresorerie";
+import { todayParis } from "@/lib/metrics/terrains";
+import { selectAll } from "@/lib/supabase/selectAll";
 
 type Db = ReturnType<typeof createAdminClient>;
 const FIRST_MIN_DATE = "2024-01-01"; // tout l'historique que la banque accepte de fournir (souvent 90 jours à 2 ans)
@@ -109,6 +112,7 @@ export async function syncBanque(triggeredBy: string): Promise<{ status: "comple
       }
     }
     await markInternalTransfers(db);
+    await snapshotPrevision(db).catch(() => undefined);
     const reauth = accs.some((a) => {
       const st = a.id_connection ? connById.get(a.id_connection)?.state : null;
       return st && ["SCARequired", "wrongpass", "additionalInformationNeeded", "webauthRequired", "passwordExpired", "decoupled"].includes(st);
@@ -146,4 +150,26 @@ async function markInternalTransfers(db: Db) {
   }
   const toMark = pairs.filter((id) => !ops.find((o) => o.id === id)?.virement_interne);
   for (let i = 0; i < toMark.length; i += 500) await db.from("banque_operations").update({ virement_interne: true }).in("id", toMark.slice(i, i + 500));
+}
+
+/** Enregistre la prévision à 13 semaines (toutes structures et chacune) après une synchronisation. */
+async function snapshotPrevision(db: Db) {
+  const { data: comptes } = await db.from("banque_comptes").select("id, structure, solde, actif");
+  const ops = await selectAll<OperationTreso>((from, to) => db.from("banque_operations").select("compte_id, date_op, montant, a_venir, libelle").order("id").range(from, to));
+  if (!comptes?.length || ops.error) return;
+  const today = todayParis();
+  const structures = ["", ...new Set(comptes.map((c) => c.structure as string).filter(Boolean))];
+  const rows = structures.map((s) => {
+    const m = computeTresorerie(comptes as CompteTreso[], ops.data, today, s);
+    const fin = m["treize-semaines"];
+    const bas = m["point-bas"];
+    return {
+      structure: s,
+      solde_fin: fin.status === "na" ? null : fin.value,
+      point_bas: bas.status === "na" ? null : bas.value,
+      date_point_bas: bas.status === "na" ? null : bas.display.split("· ")[1] ?? null,
+      details: { lignes: fin.status === "na" ? [fin.reason] : fin.lines },
+    };
+  });
+  await db.from("tresorerie_previsions").insert(rows);
 }

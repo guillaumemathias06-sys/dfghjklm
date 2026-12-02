@@ -3,8 +3,9 @@ import { json, unauthorized, bad, fail } from "@/lib/data/http";
 import { loadReglages, loadBookings, lastSync, loadFermetures } from "@/lib/data/load";
 import { computeEquipe, type PaieRow } from "@/lib/metrics/equipe";
 import { computeBanque, type CompteRow, type OperationRow } from "@/lib/metrics/banque";
+import { computeTresorerie } from "@/lib/metrics/tresorerie";
 import { selectAll } from "@/lib/supabase/selectAll";
-import { computeTerrains, resolvePeriode, previousPeriode, trend, PERIODES, type PeriodeId, type Sport, type Creneau } from "@/lib/metrics/terrains";
+import { computeTerrains, todayParis, resolvePeriode, previousPeriode, trend, PERIODES, type PeriodeId, type Sport, type Creneau } from "@/lib/metrics/terrains";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export async function GET(req: Request) {
     ctx.supabase.from("paie_mensuelle").select("*").order("mois"),
     loadFermetures(ctx.supabase),
     ctx.supabase.from("banque_comptes").select("id, nom, banque, structure, solde, a_venir, actif, etat, synchro_le"),
-    selectAll<OperationRow>((from, to) => ctx.supabase.from("banque_operations").select("compte_id, date_op, montant, a_venir, virement_interne").order("id").range(from, to)),
+    selectAll<OperationRow & { libelle: string | null }>((from, to) => ctx.supabase.from("banque_operations").select("compte_id, date_op, montant, a_venir, virement_interne, libelle").order("id").range(from, to)),
   ]);
   if (bookings.error) return fail(`Lecture des réservations impossible : ${bookings.error}`);
   const p = resolvePeriode(periodeId);
@@ -40,6 +41,7 @@ export async function GET(req: Request) {
   const equipe = computeEquipe((paie.data ?? []) as PaieRow[], p.fin, true);
   const banque = computeBanque((comptes.data ?? []) as CompteRow[], ops.data, { ...p, structure });
   Object.assign(equipe.mesures, banque);
+  Object.assign(equipe.mesures, computeTresorerie((comptes.data ?? []) as CompteRow[], ops.data, todayParis(), structure));
   const sources = { paie: (paie.data ?? []).length > 0, banque: (comptes.data ?? []).length > 0 };
   const lastOk = syncs.find((s) => s.status === "completed" || s.status === "partial");
   if (!lastOk)

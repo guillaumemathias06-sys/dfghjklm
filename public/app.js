@@ -81,7 +81,7 @@ const store = { mode: "boot", loaded: false, broken: false, last: null, canWrite
   reglages: null, playtomic: null, terrains: [], fermetures: [], pendingFerm: null };
 const M = { loading: false, res: null, err: "" };
 const PAIE = ["cout-personnel", "heures-equipe"];
-const BANQUE = ["solde", "encaissements"];
+const BANQUE = ["solde", "encaissements", "treize-semaines", "point-bas"];
 const LIVE = ["capacite", "jouables", "louables", "reservees", "occupation", "usage", "vides", "revenu-heure", "prix-heure", "duree", "annulations", "perdues", "affectees"];
 const CAUSES = [["pluie", "Pluie"], ["humidite", "Humidité"], ["chaleur", "Chaleur"], ["panne", "Panne"], ["autre", "Autre"]];
 function str(v, max) { return typeof v === "string" ? v.slice(0, max || 2000) : ""; }
