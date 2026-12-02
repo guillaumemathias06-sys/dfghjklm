@@ -97,7 +97,7 @@ export function computeBanque(comptes: CompteRow[], ops: OperationRow[], scope: 
 
 /**
  * CA snack encaissé, à partir du compte bancaire rattaché à la structure « Snack » (pas de logiciel de caisse) :
- * remises carte du terminal et dépôts d'espèces, par date d'opération bancaire. Les autres crédits
+ * remises carte du terminal, remises de chèques et dépôts d'espèces, par date d'opération bancaire. Les autres crédits
  * (virements reçus, remboursements…) ne sont pas des ventes et sont signalés à part.
  */
 export function computeSnack(comptes: CompteRow[], ops: (OperationRow & { libelle?: string | null })[], scope: { debut: string; fin: string }): Record<string, Metric> {
@@ -118,6 +118,7 @@ export function computeSnack(comptes: CompteRow[], ops: (OperationRow & { libell
   }
   let carte = 0;
   let especes = 0;
+  let cheques = 0;
   let autres = 0;
   let nbRemises = 0;
   for (const o of ops) {
@@ -130,16 +131,17 @@ export function computeSnack(comptes: CompteRow[], ops: (OperationRow & { libell
       carte += v;
       nbRemises++;
     } else if (l.includes("ESPECES")) especes += v;
+    else if (l.startsWith("BORDEREAU") || l.includes("CHQ")) cheques += v;
     else autres += v;
   }
-  const total = carte + especes;
+  const total = carte + especes + cheques;
   out["s-ca"] = {
     status: "estimate",
     value: total,
     unit: "€",
     display: eur.format(total),
     lines: [
-      `Remises carte ${eur.format(carte)} (${nbRemises} remise(s)) + espèces déposées ${eur.format(especes)}, par date d'opération bancaire.`,
+      `Remises carte ${eur.format(carte)} (${nbRemises} remise(s)) + chèques déposés ${eur.format(cheques)} + espèces déposées ${eur.format(especes)}, par date d'opération bancaire.`,
       ...(autres ? [`Autres entrées sur le compte Snack, non comptées comme ventes (virements reçus, remboursements…) : ${eur.format(autres)}.`] : []),
       "Estimation sans caisse : les espèces non déposées manquent, et une remise carte arrive généralement le jour ouvré suivant la vente. Montants TTC.",
     ],

@@ -31,11 +31,12 @@ describe("computeSnack", () => {
       { compte_id: 3, date_op: "2026-11-03", montant: 250, a_venir: false, virement_interne: false, libelle: "REM. CARTE OU EUROCHQ D 0311" },
       { compte_id: 3, date_op: "2026-11-04", montant: 120, a_venir: false, virement_interne: false, libelle: "VRST ESPECES AUTOMATE" },
       { compte_id: 3, date_op: "2026-11-05", montant: 650, a_venir: false, virement_interne: false, libelle: "INST RECU" },
+      { compte_id: 3, date_op: "2026-11-12", montant: 1512, a_venir: false, virement_interne: false, libelle: "BORDEREAU 0312 /NOPT/NB CHQ" },
       { compte_id: 3, date_op: "2026-11-06", montant: -300, a_venir: false, virement_interne: false, libelle: "RELAIS D OR" },
       { compte_id: 1, date_op: "2026-11-06", montant: 999, a_venir: false, virement_interne: false, libelle: "REM. CARTE" },
     ];
     const m = computeSnack(comptes, ops, { debut: "2026-11-01", fin: "2026-12-01" });
-    expect(m["s-ca"]).toMatchObject({ status: "estimate", value: 370 });
+    expect(m["s-ca"]).toMatchObject({ status: "estimate", value: 370 + 1512 });
     expect(m["s-tickets"].status).toBe("na");
     expect(computeSnack([c(1, "Association", 1)], ops, { debut: "2026-11-01", fin: "2026-12-01" })["s-ca"].status).toBe("na");
   });
