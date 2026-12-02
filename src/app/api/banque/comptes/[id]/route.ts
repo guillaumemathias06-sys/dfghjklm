@@ -2,9 +2,9 @@ import { z } from "zod";
 import { requireUser } from "@/lib/supabase/server";
 import { json, unauthorized, bad, fail } from "@/lib/data/http";
 
-const schema = z.object({ structure: z.enum(["", "Association", "SARL"]) });
+const schema = z.object({ structure: z.enum(["", "Association", "Société", "Snack"]) });
 
-/** Rattache un compte bancaire à une structure (association ou SARL). */
+/** Rattache un compte bancaire à une structure (association, société ou snack). */
 export async function PUT(req: Request, ctx: RouteContext<"/api/banque/comptes/[id]">) {
   const u = await requireUser();
   if (!u) return unauthorized();

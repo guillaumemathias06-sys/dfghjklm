@@ -21,7 +21,7 @@ export async function GET(req: Request) {
   const sportLbl = url.searchParams.get("sport") || "";
   const creneauLbl = url.searchParams.get("creneau") || "";
   const structure = url.searchParams.get("structure") || "";
-  if (structure && structure !== "Association" && structure !== "SARL") return bad("Structure inconnue.");
+  if (structure && !["Association", "Société", "Snack"].includes(structure)) return bad("Structure inconnue.");
   if (sportLbl && !SPORTS[sportLbl]) return bad("Sport inconnu.");
   if (creneauLbl && !CRENEAUX[creneauLbl]) return bad("Créneau inconnu.");
 

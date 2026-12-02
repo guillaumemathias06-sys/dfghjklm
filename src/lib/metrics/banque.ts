@@ -51,7 +51,7 @@ export function computeBanque(comptes: CompteRow[], ops: OperationRow[], scope: 
       lines: [
         ...actifs.map((c) => `${c.nom}${c.banque ? ` (${c.banque})` : ""}${c.structure ? ` · ${c.structure}` : " · structure à préciser"} : ${eur.format(n(c.solde) ?? 0)}`),
         ...(aVenir ? [`Opérations à venir annoncées par la banque : ${aVenir >= 0 ? "+" : ""}${eur.format(aVenir)}, soit ${eur.format(total + aVenir)} après passage.`] : []),
-        ...(sansStructure ? [`${sansStructure} compte(s) sans structure : rattachez-les dans Réglages pour séparer association et SARL.`] : []),
+        ...(sansStructure ? [`${sansStructure} compte(s) sans structure : rattachez-les dans Réglages pour séparer association, société et snack.`] : []),
         ...(actifs.some((c) => c.etat) ? ["Une banque demande de renouveler le consentement : le solde peut dater de la dernière synchronisation réussie."] : []),
       ],
     };

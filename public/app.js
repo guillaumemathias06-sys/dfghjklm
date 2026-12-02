@@ -58,12 +58,12 @@ const SPORTS = ["Padel", "Tennis", "Foot à 5"];
 
 const SCOPE_OPTS = {
   periode: [["7j", "7 derniers jours"], ["28j", "28 derniers jours"], ["mois", "Mois en cours"], ["mois-1", "Mois précédent"]],
-  structure: ["Association", "SARL"],
+  structure: ["Association", "Société", "Snack"],
   sport: SPORTS,
   activite: ACTS,
   creneau: ["Journée", "Soirée", "Week-end"]
 };
-const SCOPE_LBL = { periode: "Période", structure: "Association / SARL", sport: "Sport", activite: "Activité", creneau: "Créneau" };
+const SCOPE_LBL = { periode: "Période", structure: "Structure", sport: "Sport", activite: "Activité", creneau: "Créneau" };
 
 const RULES = [
   "Chaque vente porte un segment acheteur BtoC ou BtoB et une structure de facturation ou d’encaissement. Une vente occasionnée par un événement BtoB et payée ensuite à titre personnel relève du BtoC ; l’événement peut être son origine de découverte. L’origine et le canal de réservation demeurent distincts.",
@@ -260,7 +260,7 @@ function scopeBar(active, note) {
       }).join("") + "</select></div>";
   });
   h += "</form>";
-  h += '<p class="note">' + esc(note || "Période, sport et créneau s’appliquent aux mesures Terrains (Playtomic). Association / SARL s’applique aux comptes bancaires. L’activité cadre l’analyse à venir.") + "</p>";
+  h += '<p class="note">' + esc(note || "Période, sport et créneau s’appliquent aux mesures Terrains (Playtomic). Structure (association, société, snack) s’applique aux comptes bancaires. L’activité cadre l’analyse à venir.") + "</p>";
   return h;
 }
 function bindScope(onChange) {
@@ -703,7 +703,7 @@ function viewReglages(m) {
   bindBanque(m);
 }
 
-/* Banque : connexion Powens, rattachement des comptes à l'association ou à la SARL. */
+/* Banque : connexion Powens, rattachement des comptes à l'association, la société ou le snack. */
 const banqueRetour = (function () {
   try { const v = new URLSearchParams(location.search).get("banque"); if (v) history.replaceState(null, "", location.pathname + location.hash); return v; } catch (e) { return null; }
 })();
@@ -724,7 +724,7 @@ function banqueHtml() {
       b.comptes.map(function (c) {
         return "<tr><td>" + esc(c.nom) + '<br><span class="small muted">' + esc([c.banque, c.iban_masque, c.actif ? "" : "désactivé"].filter(Boolean).join(" · ")) + "</span></td><td>" + esc(eur(c.solde)) +
           (c.a_venir ? '<br><span class="small muted">à venir ' + esc(eur(c.a_venir)) + "</span>" : "") + "</td>" +
-          '<td><label class="sr" for="bs-' + esc(c.id) + '">Structure de ' + esc(c.nom) + '</label><select id="bs-' + esc(c.id) + '" data-compte="' + esc(c.id) + '"><option value="">À préciser</option><option' + (c.structure === "Association" ? " selected" : "") + ">Association</option><option" + (c.structure === "SARL" ? " selected" : "") + ">SARL</option></select></td>" +
+          '<td><label class="sr" for="bs-' + esc(c.id) + '">Structure de ' + esc(c.nom) + '</label><select id="bs-' + esc(c.id) + '" data-compte="' + esc(c.id) + '"><option value="">À préciser</option>' + ["Association", "Société", "Snack"].map(function (s) { return "<option" + (c.structure === s ? " selected" : "") + ">" + s + "</option>"; }).join("") + "</select></td>" +
           "<td>" + esc(c.etat ? "Consentement à renouveler (" + c.etat + ")" : c.synchro_le ? "À jour · " + fmtDateTime(c.synchro_le) : "—") + "</td></tr>";
       }).join("") + "</tbody></table></div>";
   }
