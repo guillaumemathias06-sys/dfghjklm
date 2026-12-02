@@ -4,6 +4,7 @@ import { loadReglages, loadBookings, lastSync, loadFermetures } from "@/lib/data
 import { computeEquipe, type PaieRow } from "@/lib/metrics/equipe";
 import { computeBanque, type CompteRow, type OperationRow } from "@/lib/metrics/banque";
 import { computeTresorerie, alertesTresorerie } from "@/lib/metrics/tresorerie";
+import { computeBtoc, type ParticipantRow } from "@/lib/metrics/btoc";
 import { selectAll } from "@/lib/supabase/selectAll";
 import { computeTerrains, todayParis, resolvePeriode, previousPeriode, trend, PERIODES, type PeriodeId, type Sport, type Creneau } from "@/lib/metrics/terrains";
 
@@ -27,13 +28,14 @@ export async function GET(req: Request) {
   if (creneauLbl && !CRENEAUX[creneauLbl]) return bad("Créneau inconnu.");
 
   const reglages = await loadReglages(ctx.supabase);
-  const [bookings, syncs, paie, fermetures, comptes, ops] = await Promise.all([
+  const [bookings, syncs, paie, fermetures, comptes, ops, joueurs] = await Promise.all([
     loadBookings(ctx.supabase, reglages.exclus),
     lastSync(ctx.supabase),
     ctx.supabase.from("paie_mensuelle").select("*").order("mois"),
     loadFermetures(ctx.supabase),
     ctx.supabase.from("banque_comptes").select("id, nom, banque, structure, solde, a_venir, actif, etat, synchro_le"),
     selectAll<OperationRow & { libelle: string | null }>((from, to) => ctx.supabase.from("banque_operations").select("compte_id, date_op, montant, a_venir, virement_interne, libelle").order("id").range(from, to)),
+    selectAll<ParticipantRow>((from, to) => ctx.supabase.from("playtomic_participants").select("booking_id, joueur, proprietaire, type").order("booking_id").order("joueur").range(from, to)),
   ]);
   if (bookings.error) return fail(`Lecture des réservations impossible : ${bookings.error}`);
   const p = resolvePeriode(periodeId);
@@ -51,7 +53,9 @@ export async function GET(req: Request) {
   const prev = previousPeriode(periodeId, p);
   const scope = { sport: sportLbl ? SPORTS[sportLbl] : null, creneau: creneauLbl ? CRENEAUX[creneauLbl] : null };
   const cur = computeTerrains(bookings.data, reglages, { ...scope, ...p }, fermetures);
+  Object.assign(cur, computeBtoc(bookings.data, joueurs.data, { ...p, sport: scope.sport }, todayParis()));
   const before = computeTerrains(bookings.data, reglages, { ...scope, ...prev }, fermetures);
+  Object.assign(before, computeBtoc(bookings.data, joueurs.data, { ...prev, sport: scope.sport }, todayParis()));
   const tendances: Record<string, string | null> = {};
   for (const id of Object.keys(cur)) tendances[id] = trend(cur[id], before[id]);
   Object.assign(cur, equipe.mesures);

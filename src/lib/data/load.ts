@@ -28,7 +28,7 @@ export async function loadBookings(db: SupabaseClient, exclus: string[] = []): P
 }
 export async function loadAllBookings(db: SupabaseClient): Promise<{ data: BookingRow[]; error: string | null }> {
   return selectAll<BookingRow>((from, to) =>
-    db.from("playtomic_bookings").select("booking_id, resource_id, resource_name, sport_id, booking_type, start_at, end_at, price_amount, price_currency, is_canceled").order("booking_id").range(from, to)
+    db.from("playtomic_bookings").select("booking_id, resource_id, resource_name, sport_id, booking_type, origin, start_at, end_at, price_amount, price_currency, is_canceled").order("booking_id").range(from, to)
   );
 }
 

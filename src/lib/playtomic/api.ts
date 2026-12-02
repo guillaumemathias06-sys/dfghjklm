@@ -83,6 +83,13 @@ const bookingSchema = z
     status: z.string().nullish(),
     activity_name: z.string().nullish(),
     course_name: z.string().nullish(),
+    participant_info: z
+      .object({
+        owner_id: z.string().nullish(),
+        participants: z.array(z.object({ participant_id: z.string(), participant_type: z.string().nullish() }).passthrough()).nullish(),
+      })
+      .passthrough()
+      .nullish(),
   })
   .passthrough();
 export type PlaytomicBooking = z.infer<typeof bookingSchema>;

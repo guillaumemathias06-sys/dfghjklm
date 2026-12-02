@@ -81,6 +81,7 @@ const store = { mode: "boot", loaded: false, broken: false, last: null, canWrite
   reglages: null, playtomic: null, terrains: [], fermetures: [], pendingFerm: null };
 const M = { loading: false, res: null, err: "" };
 const PAIE = ["cout-personnel", "heures-equipe"];
+const BTOC = ["c-nouveaux", "c-retour30", "c-retour90", "c-premier-produit", "c-canal", "c-actifs", "c-commandes", "c-panier", "c-ca-client", "c-frequence", "c-couverture", "c-passerelles"];
 const BANQUE = ["solde", "encaissements", "treize-semaines", "point-bas"];
 const LIVE = ["capacite", "jouables", "louables", "reservees", "occupation", "usage", "vides", "revenu-heure", "prix-heure", "duree", "annulations", "perdues", "affectees"];
 const CAUSES = [["pluie", "Pluie"], ["humidite", "Humidité"], ["chaleur", "Chaleur"], ["panne", "Panne"], ["autre", "Autre"]];
@@ -184,6 +185,7 @@ function sourceOf(id) {
   if (!M.res) return null;
   if ((id === "perdues" || id === "affectees") && M.res.connecte) return id === "perdues" ? "Registre des fermetures" : "Registre des fermetures et Playtomic";
   if (LIVE.indexOf(id) >= 0 && M.res.connecte) return "Playtomic (réservations)";
+  if (BTOC.indexOf(id) >= 0 && M.res.connecte && metric(id)) return "Playtomic (joueurs)";
   if (PAIE.indexOf(id) >= 0 && M.res.sources && M.res.sources.paie) return "Bulletins de paie";
   if (BANQUE.indexOf(id) >= 0 && M.res.sources && M.res.sources.banque) return "Comptes bancaires (Powens)";
   return null;

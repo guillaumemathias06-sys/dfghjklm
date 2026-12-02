@@ -1,6 +1,34 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { fetchBookings, parseMoney, playtomicConfig, utcIso } from "./api";
+import crypto from "node:crypto";
+import { fetchBookings, parseMoney, playtomicConfig, utcIso, type PlaytomicBooking } from "./api";
+
+/**
+ * Joueurs : seul un identifiant pseudonyme est conservé (HMAC de l'identifiant Playtomic avec PLAYER_HASH_SALT),
+ * jamais le nom, l'e-mail ou le téléphone. Il permet de reconnaître un même client d'une réservation à l'autre.
+ */
+function pseudo(id: string): string | null {
+  const salt = process.env.PLAYER_HASH_SALT;
+  if (!salt) return null;
+  return crypto.createHmac("sha256", salt).update(id).digest("hex").slice(0, 24);
+}
+function participantRows(b: PlaytomicBooking) {
+  const info = b.participant_info;
+  const owner = info?.owner_id ?? null;
+  const seen = new Set<string>();
+  const rows: { booking_id: string; joueur: string; proprietaire: boolean; type: string | null }[] = [];
+  for (const p of info?.participants ?? []) {
+    const j = pseudo(p.participant_id);
+    if (!j || seen.has(j)) continue;
+    seen.add(j);
+    rows.push({ booking_id: b.booking_id, joueur: j, proprietaire: owner === p.participant_id, type: p.participant_type ?? null });
+  }
+  if (owner && !info?.participants?.some((p) => p.participant_id === owner)) {
+    const j = pseudo(owner);
+    if (j && !seen.has(j)) rows.push({ booking_id: b.booking_id, joueur: j, proprietaire: true, type: null });
+  }
+  return rows;
+}
 
 // L'API garde environ 3 mois d'historique : premier passage sur 90 jours,
 // ensuite 30 jours en arrière (annulations tardives) et 60 jours à venir.
@@ -22,7 +50,9 @@ export async function syncPlaytomic(triggeredBy: string): Promise<SyncResult> {
   if (!playtomicConfig()) return { status: "failed", read: 0, skipped: 0, error: "Playtomic n'est pas configuré : ajoutez PLAYTOMIC_CLIENT_ID, PLAYTOMIC_CLIENT_SECRET et PLAYTOMIC_TENANT_ID dans Vercel." };
   const db = createAdminClient();
   const { count } = await db.from("sync_runs").select("id", { count: "exact", head: true }).eq("status", "completed").eq("source", "playtomic");
-  const pastDays = (count ?? 0) === 0 ? FIRST_PAST_DAYS : PAST_DAYS;
+  // Premier passage, ou joueurs jamais enregistrés : on relit les 90 jours disponibles.
+  const { count: nbJoueurs } = await db.from("playtomic_participants").select("booking_id", { count: "exact", head: true });
+  const pastDays = (count ?? 0) === 0 || ((nbJoueurs ?? 0) === 0 && !!process.env.PLAYER_HASH_SALT) ? FIRST_PAST_DAYS : PAST_DAYS;
   const now = Date.now();
   const start = new Date(now - pastDays * 86_400_000);
   const end = new Date(now + FUTURE_DAYS * 86_400_000);
@@ -70,6 +100,25 @@ export async function syncPlaytomic(triggeredBy: string): Promise<SyncResult> {
       if (error) {
         errors.push(`Écriture en base : ${error.message}`);
         break;
+      }
+    }
+    // Joueurs des réservations (pseudonymes) : on remplace ceux des réservations relues.
+    if (process.env.PLAYER_HASH_SALT) {
+      const ids = unique.map((b) => b.booking_id);
+      const prow = unique.flatMap(participantRows);
+      for (let i = 0; i < ids.length; i += CHUNK) {
+        const { error } = await db.from("playtomic_participants").delete().in("booking_id", ids.slice(i, i + CHUNK));
+        if (error) {
+          errors.push(`Joueurs : ${error.message}`);
+          break;
+        }
+      }
+      for (let i = 0; i < prow.length; i += 500) {
+        const { error } = await db.from("playtomic_participants").upsert(prow.slice(i, i + 500), { onConflict: "booking_id,joueur" });
+        if (error) {
+          errors.push(`Joueurs : ${error.message}`);
+          break;
+        }
       }
     }
   } catch (e) {
