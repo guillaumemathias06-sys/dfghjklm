@@ -37,7 +37,28 @@ export async function syncBanque(triggeredBy: string): Promise<{ status: "comple
   try {
     if (!powens.powensConfig()) throw new Error("Powens n'est pas configuré : ajoutez POWENS_CLIENT_ID, POWENS_CLIENT_SECRET et POWENS_DOMAIN dans Vercel.");
     const token = await getToken(db, false);
-    const [accs, conns] = await Promise.all([powens.accounts(token), powens.connections(token)]);
+    const [rawAccs, conns] = await Promise.all([powens.accounts(token), powens.connections(token)]);
+    // Doublons : un même IBAN ramené par deux connexions (ex. la banque a reconnecté le même espace).
+    // On garde le compte le plus ancien ; une connexion dont tous les comptes sont des doublons est supprimée chez Powens.
+    const live = rawAccs.filter((a) => !a.deleted);
+    const keeper = new Map<string, number>();
+    for (const a of [...live].sort((x, y) => x.id - y.id)) if (a.iban && !keeper.has(a.iban)) keeper.set(a.iban, a.id);
+    const isDup = (a: powens.PowensAccount) => !!a.iban && keeper.get(a.iban) !== a.id;
+    const dupConnections = new Set<number>();
+    for (const c of conns) {
+      const ofConn = live.filter((a) => a.id_connection === c.id);
+      if (ofConn.length && ofConn.every(isDup)) dupConnections.add(c.id);
+    }
+    for (const cid of dupConnections) {
+      try {
+        await powens.deleteConnection(token, cid);
+      } catch (e) {
+        errors.push(e instanceof Error ? e.message : "Suppression d'une connexion en double impossible.");
+      }
+    }
+    const dupIds = live.filter(isDup).map((a) => a.id);
+    if (dupIds.length) await db.from("banque_comptes").delete().in("id", dupIds);
+    const accs = live.filter((a) => !isDup(a));
     const connById = new Map(conns.map((c) => [c.id, c]));
     // Un compte n'est « déjà chargé » que s'il a déjà des opérations en base : sinon on reprend tout l'historique.
     // (Juste après une connexion, Powens peut ne pas avoir encore récupéré les opérations auprès de la banque.)

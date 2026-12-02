@@ -56,6 +56,14 @@ export interface PowensConnection {
 export async function connections(token: string): Promise<PowensConnection[]> {
   return (await call<{ connections: PowensConnection[] }>("/users/me/connections?expand=connector", auth(token))).connections ?? [];
 }
+/** Supprime une connexion bancaire (et ses comptes) chez Powens. */
+export async function deleteConnection(token: string, connectionId: number): Promise<void> {
+  const cfg = powensConfig();
+  if (!cfg) throw new Error("Powens n'est pas configuré.");
+  const res = await fetch(`https://${cfg.domain}/2.0/users/me/connections/${connectionId}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) });
+  if (!res.ok && res.status !== 404) throw new Error(`Powens a refusé la suppression de la connexion en double (${res.status}).`);
+}
+
 export interface PowensTransaction {
   id: number;
   id_account: number;
