@@ -81,8 +81,8 @@ const store = { mode: "boot", loaded: false, broken: false, last: null, canWrite
   reglages: null, playtomic: null, terrains: [], fermetures: [], pendingFerm: null };
 const M = { loading: false, res: null, err: "" };
 const PAIE = ["cout-personnel", "heures-equipe"];
-const BTOC = ["c-nouveaux", "c-retour30", "c-retour90", "c-premier-produit", "c-canal", "c-actifs", "c-commandes", "c-panier", "c-ca-client", "c-frequence", "c-couverture", "c-passerelles"];
-const BANQUE = ["solde", "encaissements", "treize-semaines", "point-bas"];
+const BTOC = ["c-inactifs", "c-nouveaux", "c-retour30", "c-retour90", "c-premier-produit", "c-canal", "c-actifs", "c-commandes", "c-panier", "c-ca-client", "c-frequence", "c-couverture", "c-passerelles"];
+const BANQUE = ["solde", "encaissements", "treize-semaines", "point-bas", "s-ca"];
 const LIVE = ["capacite", "jouables", "louables", "reservees", "occupation", "usage", "vides", "revenu-heure", "prix-heure", "duree", "annulations", "perdues", "affectees"];
 const CAUSES = [["pluie", "Pluie"], ["humidite", "Humidité"], ["chaleur", "Chaleur"], ["panne", "Panne"], ["autre", "Autre"]];
 function str(v, max) { return typeof v === "string" ? v.slice(0, max || 2000) : ""; }
@@ -651,6 +651,8 @@ function viewReglages(m) {
   h += '</div><p class="small muted">Format HH:MM. Laissez vide un jour de fermeture. Une fermeture à minuit s’écrit 00:00.</p>' +
     '<h2>Créneaux</h2><div class="field" style="max-width:220px"><label for="soir">Début de la soirée (lundi au vendredi)</label><input type="text" inputmode="numeric" id="soir" value="' + esc(r.debut_soiree) + '"></div>' +
     '<p class="small muted">Journée : de l’ouverture au début de la soirée. Week-end : samedi et dimanche entiers.</p>' +
+    '<h2>Clients</h2><div class="field" style="max-width:260px"><label for="seuil">Seuil d’inactivité (jours sans réserver de terrain)</label><input type="text" inputmode="numeric" id="seuil" value="' + esc(String(r.seuil_inactivite || 45)) + '"></div>' +
+    '<p class="small muted">Un client qui louait des terrains et n’a plus rien réservé depuis ce nombre de jours est compté comme inactif, à relancer.</p>' +
     '<h2>Terrains</h2><div class="form-grid">';
   [["PADEL", "Padel"], ["TENNIS", "Tennis"], ["FOOTBALL", "Foot à 5"]].forEach(function (s) {
     const seen = pt.terrainsVus && pt.terrainsVus[s[0]];
@@ -689,6 +691,8 @@ function viewReglages(m) {
       horaires[d[0]] = { open: o, close: c };
     }
     const soir = $("#soir").value.trim();
+    const seuil = Number($("#seuil").value.trim());
+    if (!Number.isInteger(seuil) || seuil < 7 || seuil > 365) { msg.className = "msg err"; msg.textContent = "Seuil d’inactivité : un nombre de jours entre 7 et 365."; $("#seuil").focus(); return; }
     if (!re.test(soir)) { msg.className = "msg err"; msg.textContent = "Début de la soirée : format HH:MM."; $("#soir").focus(); return; }
     const terrains = {};
     for (const s of ["PADEL", "TENNIS", "FOOTBALL"]) {
@@ -698,7 +702,7 @@ function viewReglages(m) {
     }
     msg.className = "msg"; msg.textContent = "Enregistrement…";
     try {
-      await api("PUT", "/api/reglages", { horaires: horaires, debut_soiree: soir, terrains: terrains, exclus: $all(".t-exclu:checked", m).map(function (c) { return c.value; }) });
+      await api("PUT", "/api/reglages", { horaires: horaires, debut_soiree: soir, seuil_inactivite: seuil, terrains: terrains, exclus: $all(".t-exclu:checked", m).map(function (c) { return c.value; }) });
       store.dirty = false; store.last = new Date();
       flash.reg = { text: "Réglages enregistrés. Les mesures sont recalculées.", err: false };
       await loadAll();

@@ -38,3 +38,13 @@ describe("computeBtoc", () => {
     expect(m["c-couverture"].value).toBeCloseTo((190 / 230) * 100);
   });
 });
+
+describe("clients inactifs", () => {
+  it("compte les clients location sans réservation depuis le seuil, réservations à venir comprises", () => {
+    const bks = [bk("x1", "2026-09-20"), bk("x2", "2026-09-21"), bk("x3", "2026-10-01"), bk("x4", "2026-12-10"), bk("x5", "2026-11-20")];
+    const ps = [own("x1", "A"), own("x2", "B"), own("x3", "C"), own("x4", "B"), own("x5", "C")];
+    // fin 01/12, seuil 45 j → limite 17/10. A : dernière location 20/09 → inactif. B : réservation à venir le 10/12. C : 20/11.
+    const m = computeBtoc(bks, ps, { debut: "2026-11-01", fin: "2026-12-01", sport: null }, "2026-12-01", 45) as Record<string, { value: number; status: string }>;
+    expect(m["c-inactifs"]).toMatchObject({ status: "estimate", value: 1 });
+  });
+});

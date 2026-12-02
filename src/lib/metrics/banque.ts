@@ -94,3 +94,55 @@ export function computeBanque(comptes: CompteRow[], ops: OperationRow[], scope: 
   };
   return out;
 }
+
+/**
+ * CA snack encaissé, à partir du compte bancaire rattaché à la structure « Snack » (pas de logiciel de caisse) :
+ * remises carte du terminal et dépôts d'espèces, par date d'opération bancaire. Les autres crédits
+ * (virements reçus, remboursements…) ne sont pas des ventes et sont signalés à part.
+ */
+export function computeSnack(comptes: CompteRow[], ops: (OperationRow & { libelle?: string | null })[], scope: { debut: string; fin: string }): Record<string, Metric> {
+  const NA = (reason: string): Metric => ({ status: "na", reason });
+  const sansCaisse = "Pas de logiciel de caisse : tickets, produits et panier ne sont pas disponibles.";
+  const out: Record<string, Metric> = {
+    "s-tickets": NA(sansCaisse),
+    "s-panier": NA(sansCaisse),
+    "s-pertes": NA("Pertes matières non relevées : à relier (inventaires)."),
+    "s-marge": NA("Coût matière et temps affecté non reliés : marge snack indisponible."),
+    "s-matiere": NA("Achats fournisseurs visibles en banque mais non encore classés en coût matière ; inventaires non relevés."),
+    "s-conversion": NA("Rapprochement visites sportives / achats snack impossible sans caisse."),
+  };
+  const ids = new Set(comptes.filter((c) => c.actif && c.structure === "Snack").map((c) => String(c.id)));
+  if (!ids.size) {
+    out["s-ca"] = NA("Aucun compte bancaire rattaché à la structure « Snack » : rattachez-le dans Réglages.");
+    return out;
+  }
+  let carte = 0;
+  let especes = 0;
+  let autres = 0;
+  let nbRemises = 0;
+  for (const o of ops) {
+    if (!ids.has(String(o.compte_id)) || o.a_venir || o.virement_interne) continue;
+    if (o.date_op < scope.debut || o.date_op >= scope.fin) continue;
+    const v = Number(o.montant);
+    if (v <= 0) continue;
+    const l = (o.libelle ?? "").toUpperCase();
+    if (l.startsWith("REM") && l.includes("CARTE")) {
+      carte += v;
+      nbRemises++;
+    } else if (l.includes("ESPECES")) especes += v;
+    else autres += v;
+  }
+  const total = carte + especes;
+  out["s-ca"] = {
+    status: "estimate",
+    value: total,
+    unit: "€",
+    display: eur.format(total),
+    lines: [
+      `Remises carte ${eur.format(carte)} (${nbRemises} remise(s)) + espèces déposées ${eur.format(especes)}, par date d'opération bancaire.`,
+      ...(autres ? [`Autres entrées sur le compte Snack, non comptées comme ventes (virements reçus, remboursements…) : ${eur.format(autres)}.`] : []),
+      "Estimation sans caisse : les espèces non déposées manquent, et une remise carte arrive généralement le jour ouvré suivant la vente. Montants TTC.",
+    ],
+  };
+  return out;
+}

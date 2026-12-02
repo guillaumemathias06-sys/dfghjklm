@@ -10,11 +10,12 @@ export async function loadFermetures(db: SupabaseClient): Promise<(Fermeture & {
 
 
 export async function loadReglages(db: SupabaseClient): Promise<Reglages> {
-  const { data } = await db.from("reglages").select("horaires, debut_soiree, terrains, exclus").eq("id", 1).maybeSingle();
+  const { data } = await db.from("reglages").select("horaires, debut_soiree, terrains, exclus, seuil_inactivite").eq("id", 1).maybeSingle();
   return {
     horaires: (data?.horaires as Reglages["horaires"]) ?? {},
     debut_soiree: typeof data?.debut_soiree === "string" ? data.debut_soiree : "18:00",
     exclus: Array.isArray(data?.exclus) ? (data.exclus as string[]) : [],
+    seuil_inactivite: typeof data?.seuil_inactivite === "number" ? data.seuil_inactivite : 45,
     terrains: (data?.terrains as Reglages["terrains"]) ?? {},
   };
 }

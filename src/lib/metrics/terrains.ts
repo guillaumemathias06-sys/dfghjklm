@@ -20,6 +20,7 @@ export interface Reglages {
   debut_soiree: string;
   terrains: Partial<Record<string, number>>;
   exclus?: string[];
+  seuil_inactivite?: number;
 }
 
 export interface BookingRow {

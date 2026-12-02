@@ -51,7 +51,7 @@ interface Achat {
   canal: string;
 }
 
-export function computeBtoc(bookings: BookingBtoc[], participants: ParticipantRow[], scope: { debut: string; fin: string; sport: Sport | null }, today: string): Record<string, Metric> {
+export function computeBtoc(bookings: BookingBtoc[], participants: ParticipantRow[], scope: { debut: string; fin: string; sport: Sport | null }, today: string, seuil = 45): Record<string, Metric> {
   const NA = (reason: string): Metric => ({ status: "na", reason });
   const out: Record<string, Metric> = {};
   const fixed: Record<string, string> = {
@@ -62,7 +62,6 @@ export function computeBtoc(bookings: BookingBtoc[], participants: ParticipantRo
     "c-origine": "Playtomic n'indique pas comment le client a découvert le club : à recueillir (question à l'accueil ou au premier achat).",
     "c-visites": "Les présences réelles ne sont pas relevées : une inscription à une réservation ne prouve pas la présence.",
     "c-delai-visites": "Les présences réelles ne sont pas relevées : délai entre visites non calculable.",
-    "c-inactifs": "Seuil d'inactivité par produit à valider avant calcul.",
     "c-perte": "Motifs de perte non recueillis : à relier (relances, non-renouvellements).",
     "c-renouvellement": "Abonnements et échéances non reliés : à relier.",
     "c-ca12": "Il faut 12 mois d'historique client complet : l'historique Playtomic commence il y a 3 mois.",
@@ -70,7 +69,7 @@ export function computeBtoc(bookings: BookingBtoc[], participants: ParticipantRo
     "c-ltv": "À calculer après la valeur réellement observée sur 12 mois.",
   };
   for (const [k, v] of Object.entries(fixed)) out[k] = NA(v);
-  const ids = ["c-nouveaux", "c-retour30", "c-retour90", "c-premier-produit", "c-canal", "c-actifs", "c-commandes", "c-panier", "c-ca-client", "c-frequence", "c-couverture", "c-passerelles"];
+  const ids = ["c-inactifs", "c-nouveaux", "c-retour30", "c-retour90", "c-premier-produit", "c-canal", "c-actifs", "c-commandes", "c-panier", "c-ca-client", "c-frequence", "c-couverture", "c-passerelles"];
   if (!participants.length) {
     for (const k of ids) out[k] = NA("Joueurs Playtomic pas encore synchronisés : lancez une synchronisation Playtomic.");
     return out;
@@ -204,6 +203,30 @@ export function computeBtoc(bookings: BookingBtoc[], participants: ParticipantRo
       return parClient.get(j)!.some((a) => a.produit !== p.produit && a.date <= addDays(p.date, 30));
     });
     out["c-passerelles"] = { status: "ok", value: (passes.length / groupeP.length) * 100, unit: "%", display: pct(passes.length, groupeP.length), lines: [`${passes.length} sur ${groupeP.length} nouveaux clients ont acheté un autre produit (location, cours, tournoi) dans les 30 jours.`, histLine] };
+  }
+  // Clients devenus inactifs : clients « location » sans aucune réservation (passée ou à venir) depuis le seuil.
+  const limite = addDays(scope.fin, -seuil);
+  const loc = new Map<string, Achat[]>();
+  for (const [j, l] of parClient) {
+    const ls = l.filter((a) => a.produit === "Location de terrain" && a.date < scope.fin);
+    if (ls.length) loc.set(j, ls);
+  }
+  // Base à surveiller : clients ayant loué au moins une fois, connus depuis plus longtemps que le seuil.
+  const base = [...loc.entries()].filter(([, ls]) => ls[0].date < limite);
+  if (limite <= histDebut || !base.length) out["c-inactifs"] = NA(`Historique trop court : il faut des clients connus depuis plus de ${seuil} jours (historique depuis le ${dfr(histDebut)}).`);
+  else {
+    const inactifs = base.filter(([j]) => !parClient.get(j)!.some((a) => a.date >= limite));
+    out["c-inactifs"] = {
+      status: "estimate",
+      value: inactifs.length,
+      unit: "nombre / %",
+      display: `${nf0.format(inactifs.length)} · ${pct(inactifs.length, base.length)}`,
+      lines: [
+        `${inactifs.length} client(s) sur ${base.length} ayant déjà loué un terrain n'ont plus rien réservé depuis le ${dfr(limite)} (seuil ${seuil} jours, réglable dans Réglages), réservations à venir comprises.`,
+        "Inactivité présumée et non perte déclarée : motif inconnu tant que le client n'a pas été relancé.",
+        histLine,
+      ],
+    };
   }
   return out;
 }
