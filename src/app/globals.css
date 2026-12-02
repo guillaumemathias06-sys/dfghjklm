@@ -67,6 +67,9 @@ p{margin:0 0 10px}
 .tag.av-0{background:var(--surface-2)}
 .tag.av-1{background:var(--warn-soft);color:var(--warn-ink);border-color:transparent}
 .tag.av-2{background:var(--ok-soft);color:var(--ok-ink);border-color:transparent}
+.tag.av-3{background:var(--ok-ink);color:var(--surface);border-color:transparent}
+.progres{margin:8px 0 14px;padding:8px 12px;border-radius:8px;background:var(--ok-soft);color:var(--ok-ink)}
+.kv.autres{grid-template-columns:1fr;margin-top:6px}
 .tag.conn{border-style:dashed}
 code,.id{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
 .id{color:var(--ink-3)}

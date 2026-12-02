@@ -49,7 +49,8 @@ export async function buildMesures(db: SupabaseClient, params: URLSearchParams):
   equipe.tendances["s-ca"] = trend(snack["s-ca"], snackAvant["s-ca"]);
   Object.assign(equipe.mesures, computeTresorerie((comptes.data ?? []) as CompteRow[], ops.data, todayParis(), structure));
   const alertes = alertesTresorerie((comptes.data ?? []) as CompteRow[], ops.data, todayParis());
-  const sources = { paie: (paie.data ?? []).length > 0, banque: (comptes.data ?? []).length > 0 };
+  const synchros = (comptes.data ?? []).map((c) => c.synchro_le as string | null).filter((d): d is string => !!d).sort();
+  const sources = { paie: (paie.data ?? []).length > 0, banque: (comptes.data ?? []).length > 0, banqueSynchro: synchros.at(-1) ?? null };
   const lastOk = syncs.find((s) => s.status === "completed" || s.status === "partial");
   if (!lastOk)
     return { status: 200, body: { connecte: false, raison: "Aucune synchronisation Playtomic réussie pour l'instant.", periode: { id: periodeId, libelle: PERIODES[periodeId], ...p }, mesures: equipe.mesures, tendances: equipe.tendances, sources, alertes } };

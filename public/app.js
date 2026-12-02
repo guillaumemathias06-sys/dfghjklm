@@ -221,7 +221,20 @@ function trendHtml(id) {
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 const NA = '<span class="na"><span aria-hidden="true">—</span><span class="sr">Indisponible</span></span>';
 function segTag(s) { return '<span class="tag seg-' + esc(s) + '">' + esc(s === "Commun" ? "Commun" : s) + "</span>"; }
-function avTag(id) { const a = note(id).av; return '<span class="tag av-' + AV.indexOf(a) + '"><span class="sr">Avancement : </span>' + esc(a) + "</span>"; }
+/* Avancement affiché : « Reliée » dès qu'une source alimente la fiche, sinon l'avancement saisi. */
+const RELIEE = "Reliée";
+function avOf(id) { return sourceOf(id) ? RELIEE : note(id).av; }
+function avTag(id) { const a = avOf(id); return '<span class="tag av-' + (a === RELIEE ? 3 : AV.indexOf(a)) + '"><span class="sr">Avancement : </span>' + esc(a) + "</span>"; }
+/* Fiches du registre ayant une valeur calculée. */
+function calculees() { return IND.filter(function (i) { return metric(i.id); }); }
+function progresHtml() {
+  if (!M.res) return M.loading ? '<p class="small muted">Calcul des mesures…</p>' : "";
+  const n = calculees().length, r = IND.filter(function (i) { return sourceOf(i.id); }).length;
+  const src = [M.res.connecte ? "Playtomic" : "", M.res.sources && M.res.sources.paie ? "bulletins de paie" : "", M.res.sources && M.res.sources.banque ? "comptes bancaires" : ""].filter(Boolean);
+  return '<p class="progres"><strong>' + n + " fiche" + (n > 1 ? "s" : "") + " calculée" + (n > 1 ? "s" : "") + "</strong> sur " + IND.length + " · " + r + " reliée" + (r > 1 ? "s" : "") + (src.length ? " (" + esc(src.join(", ")) + ")" : "") +
+    (M.res.synchro ? " · Playtomic synchronisé le " + esc(fmtDateTime(M.res.synchro)) : "") +
+    (M.res.sources && M.res.sources.banqueSynchro ? " · banque synchronisée le " + esc(fmtDateTime(M.res.sources.banqueSynchro)) : "") + "</p>";
+}
 function connTag(id) {
   const s = id ? sourceOf(id) : null;
   if (s) return '<span class="tag live">Connexion : ' + esc(s.split(" (")[0]) + "</span>";
@@ -290,8 +303,8 @@ function alertesHtml() {
 }
 function viewSynthese(m) {
   let h = "<h1>Synthèse de direction</h1>" +
-    '<p class="lede">Douze cartes pour piloter l’activité. Les cartes Terrains sont calculées depuis Playtomic ; la tendance compare à la période précédente de même durée. Les autres valeurs, et tous les objectifs, restent indisponibles tant que leur source n’est pas reliée.</p>';
-  h += alertesHtml();
+    '<p class="lede">Douze cartes pour piloter l’activité, calculées depuis Playtomic, les bulletins de paie et les comptes bancaires. La tendance compare à la période précédente de même durée. Les valeurs sans source reliée, et tous les objectifs, restent indisponibles.</p>';
+  h += '<div id="progres">' + progresHtml() + "</div>" + alertesHtml();
   h += '<div class="filters" role="group" aria-label="Périmètre des cartes"><div class="field"><span class="lbl" id="seg-lbl">Cartes disposant de fiches du périmètre</span><div class="seg-switch" role="radiogroup" aria-labelledby="seg-lbl">' +
     [["", "Tous"], ["BtoC", "BtoC"], ["BtoB", "BtoB"], ["Commun", "Commun"]].map(function (o) {
       return '<label><input type="radio" name="synth-seg" value="' + o[0] + '"' + (synthSeg === o[0] ? " checked" : "") + "><span>" + o[1] + "</span></label>";
@@ -304,10 +317,12 @@ function viewSynthese(m) {
     $("#cards-count").textContent = cards.length + " carte" + (cards.length > 1 ? "s" : "") + " sur 12";
     $("#cards").innerHTML = cards.map(function (c) {
       const segs = []; c.ids.forEach(function (id) { if (segs.indexOf(BY[id].seg) < 0) segs.push(BY[id].seg); });
-      const main = c.ids[0];
+      const main = c.ids.find(function (id) { return metric(id); }) || c.ids[0];
+      const autres = c.ids.filter(function (id) { return id !== main && metric(id); });
       const per = metric(main) ? '<p class="small muted" style="margin:0">' + esc(BY[main].l) + " · " + esc(periodOf(main)) + "</p>" : "";
       return '<article class="card"><h3>' + esc(c.t) + '</h3><div class="tags">' + segs.map(segTag).join("") + connTag(main) + estTag(main) + "</div>" +
         '<dl class="kv"><div><dt>Valeur</dt><dd>' + valHtml(main) + "</dd></div><div><dt>Objectif</dt><dd>" + NA + "</dd></div><div><dt>Écart</dt><dd>" + NA + "</dd></div><div><dt>Tendance</dt><dd>" + trendHtml(main) + "</dd></div></dl>" + per +
+        (autres.length ? '<dl class="kv autres">' + autres.map(function (id) { return "<div><dt>" + esc(BY[id].l) + "</dt><dd>" + valHtml(id) + (trendHtml(id) !== NA ? ' <span class="small muted">(' + esc(M.res.tendances[id]) + ")</span>" : "") + "</dd></div>"; }).join("") + "</dl>" : "") +
         '<p class="decision"><strong>Décision éclairée :</strong> ' + esc(c.d) + "</p>" +
         '<div class="small muted">Fiches correspondantes</div>' + linksList(c.ids) + "</article>";
     }).join("");
@@ -405,12 +420,12 @@ const reg = { q: "", seg: "", fam: "", av: "" };
 function norm(s) { return String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
 function viewIndicateurs(m) {
   let h = "<h1>Indicateurs à relier</h1>" +
-    '<p class="lede">Registre complet des ' + IND.length + " fiches, y compris celles qui ne figurent pas en synthèse. " + LIVE.length + " fiches Terrains sont calculées depuis Playtomic et " + PAIE.length + " fiches Équipe depuis les bulletins de paie ; les autres restent « À relier » tant que leur source n’est pas branchée.</p>";
+    '<p class="lede">Registre complet des ' + IND.length + " fiches, y compris celles qui ne figurent pas en synthèse. Une fiche passe automatiquement en « Reliée » dès qu’une source l’alimente (Playtomic, bulletins de paie, comptes bancaires) ; les autres gardent l’avancement saisi.</p>" + progresHtml();
   h += '<form class="filters" role="search" aria-label="Rechercher et filtrer les fiches" onsubmit="return false">' +
     '<div class="field wide"><label for="r-q">Recherche (libellé, identifiant, méthode, source)</label><input type="search" id="r-q" autocomplete="off" value="' + esc(reg.q) + '"></div>' +
     '<div class="field"><label for="r-seg">Périmètre</label><select id="r-seg"><option value="">Tous</option>' + SEGS.map(function (s) { return "<option" + (reg.seg === s ? " selected" : "") + ">" + s + "</option>"; }).join("") + "</select></div>" +
     '<div class="field"><label for="r-fam">Famille</label><select id="r-fam"><option value="">Toutes</option>' + FAMS.map(function (f) { return "<option" + (reg.fam === f ? " selected" : "") + ">" + esc(f) + "</option>"; }).join("") + "</select></div>" +
-    '<div class="field"><label for="r-av">Avancement</label><select id="r-av"><option value="">Tous</option>' + AV.map(function (a) { return "<option" + (reg.av === a ? " selected" : "") + ">" + esc(a) + "</option>"; }).join("") + "</select></div>" +
+    '<div class="field"><label for="r-av">Avancement</label><select id="r-av"><option value="">Tous</option>' + AV.concat([RELIEE]).map(function (a) { return "<option" + (reg.av === a ? " selected" : "") + ">" + esc(a) + "</option>"; }).join("") + "</select></div>" +
     '<div class="field" style="flex:0 0 auto"><button type="button" id="r-reset">Réinitialiser</button></div></form>';
   h += '<p class="small muted" id="r-count" aria-live="polite"></p><div class="list" id="r-list"></div>';
   h += '<details><summary>Règles métier avant connexion</summary><ul>' + RULES.map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul></details>";
@@ -420,7 +435,7 @@ function viewIndicateurs(m) {
     const list = IND.filter(function (i) {
       if (reg.seg && i.seg !== reg.seg) return false;
       if (reg.fam && i.fam !== reg.fam) return false;
-      if (reg.av && note(i.id).av !== reg.av) return false;
+      if (reg.av && avOf(i.id) !== reg.av) return false;
       if (q) { const n = note(i.id); if (norm(i.l + " " + i.id + " " + i.m + " " + i.src + " " + n.src).indexOf(q) < 0) return false; }
       return true;
     });
@@ -456,7 +471,7 @@ function viewFiche(m, id) {
     "<dt>Valeur</dt><dd>" + valHtml(id) + (metric(id) ? ' <span class="small muted">' + esc(periodOf(id)) + "</span>" : "") +
     (metric(id) ? '<ul class="lines">' + metric(id).lines.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>" : (metricReason(id) ? '<p class="small muted" style="margin:4px 0 0">' + esc(metricReason(id)) + "</p>" : "")) +
     "</dd><dt>Objectif / seuil</dt><dd>" + NA + " <span class=\"small muted\">à valider sur l’historique comparable</span></dd><dt>Tendance</dt><dd>" + trendHtml(id) +
-    "</dd><dt>Connexion</dt><dd>" + (sourceOf(id) ? esc(sourceOf(id)) : "À relier") + "</dd><dt>Dernière synchronisation</dt><dd>" + (LIVE.indexOf(id) >= 0 && sourceOf(id) ? esc(fmtDateTime(M.res.synchro)) : PAIE.indexOf(id) >= 0 && sourceOf(id) ? "Import des bulletins (" + esc(metric(id) ? metric(id).periode.replace("Paie de ", "jusqu’à ") : "") + ")" : NA) + "</dd></dl>" +
+    "</dd><dt>Connexion</dt><dd>" + (sourceOf(id) ? esc(sourceOf(id)) : "À relier") + "</dd><dt>Dernière synchronisation</dt><dd>" + (LIVE.indexOf(id) >= 0 && sourceOf(id) ? esc(fmtDateTime(M.res.synchro)) : PAIE.indexOf(id) >= 0 && sourceOf(id) ? "Import des bulletins (" + esc(metric(id) ? metric(id).periode.replace("Paie de ", "jusqu’à ") : "") + ")" : BANQUE.indexOf(id) >= 0 && sourceOf(id) && M.res.sources.banqueSynchro ? esc(fmtDateTime(M.res.sources.banqueSynchro)) : NA) + "</dd></dl>" +
     (LIVE.indexOf(id) >= 0 ? scopeBar(null, "Période, sport et créneau recalculent cette mesure.") : "") + "</section>" +
     '<section class="card" style="margin-top:12px" aria-labelledby="h-use"><h2 id="h-use" style="margin-top:0">Utilisée dans</h2>' +
     (inCards.length || inProds.length
