@@ -36,7 +36,7 @@ export default function Home() {
           source n’est pas branchée : aucune valeur n’est inventée ni remplacée par zéro.
         </p>
       </footer>
-      <Script src="/app.js" strategy="afterInteractive" />
+      <Script src={`/app.js?v=${process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ?? "dev"}`} strategy="afterInteractive" />
     </>
   );
 }
