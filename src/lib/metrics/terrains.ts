@@ -380,6 +380,7 @@ export function computeTerrains(all: BookingRow[], r: Reglages, scope: Scope, fe
     out["revenu-heure"] = out["prix-heure"];
   } else {
     const cur = [...currencies][0] ?? "EUR";
+    out["ca-terrains"] = caCount === 0 ? NA("Aucun prix exploitable sur les locations de ce périmètre.") : { status: "ok", value: caAmount, unit: "€", display: eur(caAmount, cur), lines: [`${eur(caAmount, cur)} de locations de terrains (Playtomic).`, caLine] };
     if (caCount === 0 || reservedMin <= 0) out["prix-heure"] = NA(locCount === 0 ? "Aucune location confirmée sur ce périmètre : dénominateur nul." : "Aucun prix exploitable sur les locations de ce périmètre.");
     else out["prix-heure"] = { status: "ok", value: caAmount / (reservedMin / 60), unit: "€/h", display: `${eur(caAmount / (reservedMin / 60), cur)}/h`, lines: [`${eur(caAmount, cur)} ÷ ${h(reservedMin)} de location vendues.`, caLine, ...(priceLine ? [priceLine] : [])] };
     if (caCount === 0 || !capOk || louMin <= 0) out["revenu-heure"] = NA(!capOk ? (out.jouables as { reason: string }).reason : louMin <= 0 ? "Aucune heure proposée à la location : dénominateur nul." : "Aucun prix exploitable sur les locations de ce périmètre.");

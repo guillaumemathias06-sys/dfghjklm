@@ -164,6 +164,7 @@ async function loadAll() {
   showStatus();
   if (!isEditing()) rerender();
   loadMesures();
+  loadAccueil();
 }
 let mesuresSeq = 0;
 async function loadMesures() {
@@ -848,12 +849,65 @@ function bindFermetures(m) {
 }
 
 function viewNotFound(m, t) {
-  m.innerHTML = "<h1>Page introuvable</h1><div class=\"empty\"><p>" + esc(t || "Cette adresse ne correspond à aucune vue.") + '</p><a class="btn" href="#synthese">Retour à la synthèse</a></div>';
+  m.innerHTML = "<h1>Page introuvable</h1><div class=\"empty\"><p>" + esc(t || "Cette adresse ne correspond à aucune vue.") + '</p><a class="btn" href="#accueil">Retour à l’accueil</a></div>';
 }
 
 /* ===== Routeur par fragment ===== */
-const ROUTES = { reglages: viewReglages, synthese: viewSynthese, btoc: viewBtoC, btob: viewBtoB, produits: viewProduits, exploitation: viewExploitation, indicateurs: viewIndicateurs, decisions: viewDecisions };
-const NAV_OF = { fiche: "indicateurs", produit: "produits" };
+
+/* ===== Accueil : les 4 marqueurs du club ===== */
+const ACC = { per: "mois", res: null, err: "", loading: false, seq: 0 };
+async function loadAccueil() {
+  const seq = ++ACC.seq; ACC.loading = true; ACC.err = "";
+  try { const r = await api("GET", "/api/mesures?periode=" + ACC.per); if (seq !== ACC.seq) return; ACC.res = r; }
+  catch (e) { if (seq !== ACC.seq) return; ACC.err = e && e.message ? e.message : "Mesures indisponibles."; }
+  ACC.loading = false;
+  if ((location.hash.slice(1) || "accueil") === "accueil" && !isEditing()) rerender();
+}
+function viewAccueil(m) {
+  const r = ACC.res, ms = r && r.mesures ? r.mesures : {}, td = r && r.tendances ? r.tendances : {};
+  const v = function (id) { const x = ms[id]; return x && x.status !== "na" ? x.display : "—"; };
+  const t = function (id, bonSiHausse) {
+    const s = td[id]; if (!s) return "";
+    const hausse = s.charAt(0) === "+"; const bon = bonSiHausse ? hausse : !hausse;
+    return '<span class="tend ' + (bon ? "up" : "down") + '">' + (hausse ? "▲ " : "▼ ") + esc(s) + "</span>";
+  };
+  const comp = ACC.per === "mois" ? "vs mêmes jours du mois précédent" : "vs mois d’avant";
+  const al = r && Array.isArray(r.alertes) ? r.alertes : [];
+  const eur = function (x) { return Number(x).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }); };
+  const d = function (iso) { return iso.slice(8, 10) + "/" + iso.slice(5, 7); };
+  function card(titre, etat, big, sous, lien) {
+    return '<article class="marq ' + etat + '"><h2>' + esc(titre) + '</h2><div class="big">' + big + '</div>' + sous + '<a class="small" href="' + lien + '">Voir le détail</a></article>';
+  }
+  let h = '<h1>Les Acacias en un coup d’œil</h1><div class="seg-switch per" role="radiogroup" aria-label="Période">' +
+    [["mois", "Mois en cours"], ["mois-1", "Mois précédent"]].map(function (o) {
+      return '<label><input type="radio" name="acc-per" value="' + o[0] + '"' + (ACC.per === o[0] ? " checked" : "") + "><span>" + o[1] + "</span></label>";
+    }).join("") + "</div>";
+  if (!r) h += '<p class="muted">' + esc(ACC.err || "Calcul en cours…") + "</p>";
+  else {
+    h += '<div class="marqueurs">';
+    h += card("Trésorerie", al.length ? "rouge" : "vert", esc(v("solde")),
+      '<p class="sous">Point bas à 13 semaines : <strong>' + esc(v("point-bas")) + "</strong></p>" +
+      (al.length ? '<ul class="sous">' + al.map(function (x) { return "<li>" + esc(x.structure) + " sous zéro dès le " + esc(d(x.premierNegatif)) + " (plus bas " + esc(eur(x.plusBas)) + ")</li>"; }).join("") + "</ul>" : '<p class="sous">Aucun compte prévu sous zéro.</p>'), "#fiche-point-bas");
+    h += card("Recettes", "", esc(v("recettes")) + " " + t("recettes", true),
+      '<p class="sous">Terrains ' + esc(v("ca-terrains")) + " " + t("ca-terrains", true) + "<br>Snack " + esc(v("s-ca")) + " " + t("s-ca", true) + '</p><p class="sous muted">' + comp + "</p>", "#fiche-s-ca");
+    h += card("Occupation des terrains", "", esc(v("occupation")) + " " + t("occupation", true),
+      '<p class="sous">' + esc(v("reservees")) + " réservées sur " + esc(v("louables")) + " proposées</p>", "#fiche-occupation");
+    h += card("Clients", "", esc(v("c-nouveaux")) + ' <span class="unit">nouveaux</span> ' + t("c-nouveaux", true),
+      '<p class="sous">Reviennent sous 30 jours : <strong>' + esc(v("c-retour30")) + "</strong><br>Inactifs (plus de " + esc(String((store.reglages && store.reglages.seuil_inactivite) || 45)) + " jours) : <strong>" + esc(v("c-inactifs")) + "</strong></p>", "#fiche-c-nouveaux");
+    h += "</div>";
+    h += '<p class="small muted">Mis à jour automatiquement : Playtomic' + (r.synchro ? " le " + esc(fmtDateTime(r.synchro)) : "") + (r.sources && r.sources.banqueSynchro ? ", banque le " + esc(fmtDateTime(r.sources.banqueSynchro)) : "") + ". Tous les autres chiffres sont dans <a href=\"#detail\">Détail</a>.</p>";
+  }
+  m.innerHTML = h;
+  $all('input[name="acc-per"]', m).forEach(function (x) { x.addEventListener("change", function () { ACC.per = x.value; ACC.res = null; x.blur(); rerender(); loadAccueil(); }); });
+}
+function viewDetail(m) {
+  const L = [["synthese", "Synthèse", "Les 12 cartes de pilotage"], ["btoc", "Particuliers (BtoC)", "Attirer, vendre, fidéliser"], ["btob", "Entreprises (BtoB)", "Suivi commercial à relier"],
+    ["produits", "Produits", "Catalogue des offres"], ["exploitation", "Exploitation", "Finance, terrains, équipe, snack"], ["indicateurs", "Tous les indicateurs", "Les 128 fiches"], ["decisions", "Décisions", "Journal des décisions"]];
+  m.innerHTML = "<h1>Détail</h1><p class=\"lede\">Toutes les fiches, pour aller plus loin qu’un coup d’œil.</p><div class=\"grid\">" +
+    L.map(function (x) { return '<a class="card lien" href="#' + x[0] + '"><strong>' + esc(x[1]) + '</strong><br><span class="small muted">' + esc(x[2]) + "</span></a>"; }).join("") + "</div>";
+}
+const ROUTES = { accueil: viewAccueil, detail: viewDetail, reglages: viewReglages, synthese: viewSynthese, btoc: viewBtoC, btob: viewBtoB, produits: viewProduits, exploitation: viewExploitation, indicateurs: viewIndicateurs, decisions: viewDecisions };
+const NAV_OF = { fiche: "detail", produit: "detail", synthese: "detail", btoc: "detail", btob: "detail", produits: "detail", exploitation: "detail", indicateurs: "detail", decisions: "detail" };
 let firstRender = true;
 function rerender() {
   const y = window.scrollY;
@@ -871,7 +925,7 @@ function route() {
 function render() {
   let h = location.hash.slice(1);
   try { h = decodeURIComponent(h); } catch (e) { /* fragment mal formé */ }
-  if (!h || h === "contenu") h = "synthese";
+  if (!h || h === "contenu") h = "accueil";
   let name = h, arg = "";
   if (h.indexOf("fiche-") === 0) { name = "fiche"; arg = h.slice(6); }
   else if (h.indexOf("produit-") === 0) { name = "produit"; arg = h.slice(8); }

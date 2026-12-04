@@ -6,7 +6,7 @@ import { computeBanque, computeSnack, type CompteRow, type OperationRow } from "
 import { computeTresorerie, alertesTresorerie } from "@/lib/metrics/tresorerie";
 import { computeBtoc, type ParticipantRow } from "@/lib/metrics/btoc";
 import { selectAll } from "@/lib/supabase/selectAll";
-import { computeTerrains, todayParis, resolvePeriode, previousPeriode, trend, PERIODES, type PeriodeId, type Sport, type Creneau } from "@/lib/metrics/terrains";
+import { computeTerrains, todayParis, resolvePeriode, previousPeriode, trend, PERIODES, type Metric, type PeriodeId, type Sport, type Creneau } from "@/lib/metrics/terrains";
 
 
 
@@ -65,6 +65,14 @@ export async function buildMesures(db: SupabaseClient, params: URLSearchParams):
   for (const id of Object.keys(cur)) tendances[id] = trend(cur[id], before[id]);
   Object.assign(cur, equipe.mesures);
   Object.assign(tendances, equipe.tendances);
+  // Recettes : locations de terrains (Playtomic) + Snack (compte bancaire).
+  const recettes = (a: Metric | undefined, b: Metric | undefined): Metric => {
+    if (!a || !b || a.status === "na" || b.status === "na") return { status: "na", reason: "Recettes terrains ou Snack indisponibles sur cette période." };
+    const v = a.value + b.value;
+    return { status: "estimate", value: v, unit: "€", display: new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v), lines: [`Terrains ${a.display} + Snack ${b.display}.`] };
+  };
+  cur.recettes = recettes(cur["ca-terrains"], cur["s-ca"]);
+  tendances.recettes = trend(cur.recettes, recettes(before["ca-terrains"], snackAvant["s-ca"]));
   return { status: 200, body: {
     connecte: true,
     periode: { id: periodeId, libelle: PERIODES[periodeId], ...p, precedente: prev },
