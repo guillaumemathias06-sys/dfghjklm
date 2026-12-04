@@ -174,3 +174,6 @@ footer{max-width:1180px;margin:0 auto;padding-block:0 32px;padding-left:max(16px
 .tend{font-size:14px;font-weight:600;white-space:nowrap}.tend.up{color:var(--ok-ink)}.tend.down{color:var(--danger)}
 .seg-switch.per{margin:8px 0}
 a.card.lien{text-decoration:none;color:inherit}a.card.lien:hover{border-color:var(--ink-3)}
+.marq table.sports{border-collapse:collapse;font-size:15px;margin-top:4px}
+.marq table.sports th{text-align:left;font-weight:500;color:var(--ink-2);padding:3px 14px 3px 0}
+.marq table.sports td{padding:3px 10px 3px 0;font-weight:600;font-variant-numeric:tabular-nums}

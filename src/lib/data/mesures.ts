@@ -65,6 +65,17 @@ export async function buildMesures(db: SupabaseClient, params: URLSearchParams):
   for (const id of Object.keys(cur)) tendances[id] = trend(cur[id], before[id]);
   Object.assign(cur, equipe.mesures);
   Object.assign(tendances, equipe.tendances);
+  // Occupation par sport (accueil), toujours sur tous les créneaux.
+  if (!scope.sport) {
+    for (const [lbl, sp] of Object.entries(SPORTS)) {
+      const c = computeTerrains(bookings.data, reglages, { sport: sp, creneau: scope.creneau, ...p }, fermetures);
+      const b = computeTerrains(bookings.data, reglages, { sport: sp, creneau: scope.creneau, ...prev }, fermetures);
+      const id = `occupation-${sp.toLowerCase()}`;
+      cur[id] = c.occupation;
+      if (cur[id].status !== "na") (cur[id] as { periode?: string }).periode = lbl;
+      tendances[id] = trend(c.occupation, b.occupation);
+    }
+  }
   // Recettes : locations de terrains (Playtomic) + Snack (compte bancaire).
   const recettes = (a: Metric | undefined, b: Metric | undefined): Metric => {
     if (!a || !b || a.status === "na" || b.status === "na") return { status: "na", reason: "Recettes terrains ou Snack indisponibles sur cette période." };

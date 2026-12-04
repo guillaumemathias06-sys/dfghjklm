@@ -891,7 +891,10 @@ function viewAccueil(m) {
     h += card("Recettes", "", esc(v("recettes")) + " " + t("recettes", true),
       '<p class="sous">Terrains ' + esc(v("ca-terrains")) + " " + t("ca-terrains", true) + "<br>Snack " + esc(v("s-ca")) + " " + t("s-ca", true) + '</p><p class="sous muted">' + comp + "</p>", "#fiche-s-ca");
     h += card("Occupation des terrains", "", esc(v("occupation")) + " " + t("occupation", true),
-      '<p class="sous">' + esc(v("reservees")) + " réservées sur " + esc(v("louables")) + " proposées</p>", "#fiche-occupation");
+      '<p class="sous">' + esc(v("reservees")) + " réservées sur " + esc(v("louables")) + " proposées</p>" +
+      '<table class="sports"><tbody>' + [["padel", "Padel"], ["tennis", "Tennis"], ["football", "Foot à 5"]].map(function (x) {
+        return '<tr><th scope="row">' + x[1] + "</th><td>" + esc(v("occupation-" + x[0])) + "</td><td>" + t("occupation-" + x[0], true) + "</td></tr>";
+      }).join("") + "</tbody></table>", "#fiche-occupation");
     h += card("Clients", "", esc(v("c-nouveaux")) + ' <span class="unit">nouveaux</span> ' + t("c-nouveaux", true),
       '<p class="sous">Reviennent sous 30 jours : <strong>' + esc(v("c-retour30")) + "</strong><br>Inactifs (plus de " + esc(String((store.reglages && store.reglages.seuil_inactivite) || 45)) + " jours) : <strong>" + esc(v("c-inactifs")) + "</strong></p>", "#fiche-c-nouveaux");
     h += "</div>";
